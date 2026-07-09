@@ -1,0 +1,79 @@
+# PATTERN A — tofu provisions a NON-Kubernetes system (OpenBao) and its OUTPUT
+# flows into GitOps via yaml-update; Flux then applies to the cluster.
+# tofu talks to OpenBao (VAULT_ADDR/VAULT_TOKEN) — NOT the K8s API → no cluster creds.
+apiVersion: kargo.akuity.io/v1alpha1
+kind: PromotionTask
+metadata:
+  name: tf-promo-pattern-a
+  namespace: kargo-flux-demo
+spec:
+  vars:
+    - name: moduleRepo
+      value: https://github.com/himeshpanc/tf-podinfo-module.git
+    - name: gitopsRepo
+      value: https://github.com/himeshpanc/gitops-tenants.git
+  steps:
+    - uses: git-clone
+      config:
+        repoURL: ${{ vars.gitopsRepo }}
+        checkout:
+          - branch: main
+            path: ./repo
+    # PLAN + APPLY against OpenBao (Vault provider) — provisions the greeting.
+    - uses: tf-plan
+      as: plan
+      config:
+        dir: ./repo/infra/tofu
+        out: tfplan
+        vars:
+          - name: module_version
+            value: ${{ commitFrom(vars.moduleRepo).Tag }}
+        env:
+          - name: VAULT_ADDR
+            value: ${{ secret('openbao-creds').addr }}
+          - name: VAULT_TOKEN
+            value: ${{ secret('openbao-creds').token }}
+    - uses: tf-apply
+      config:
+        dir: ./repo/infra/tofu
+        plan: tfplan
+        env:
+          - name: VAULT_ADDR
+            value: ${{ secret('openbao-creds').addr }}
+          - name: VAULT_TOKEN
+            value: ${{ secret('openbao-creds').token }}
+    # tf-output → the value that flows into GitOps.
+    - uses: tf-output
+      as: tfout
+      config:
+        dir: ./repo/infra/tofu
+        env:
+          - name: VAULT_ADDR
+            value: ${{ secret('openbao-creds').addr }}
+          - name: VAULT_TOKEN
+            value: ${{ secret('openbao-creds').token }}
+    # yaml-update: write the tofu output into the GitOps manifest (no cluster access).
+    # Repoint the ExternalSecret to the new versioned OpenBao path (git-controlled).
+    - uses: yaml-update
+      config:
+        path: ./repo/infra/app/externalsecret.yaml
+        updates:
+          - key: spec.data.0.remoteRef.key
+            value: ${{ task.outputs.tfout.secret_path.value }}
+    - uses: git-commit
+      config:
+        path: ./repo
+        message: 'pattern-a: greeting from tofu/OpenBao output (module ${{ commitFrom(vars.moduleRepo).Tag }})'
+    - uses: git-push
+      config:
+        path: ./repo
+        targetBranch: main
+    # Use case #2: trigger Flux to apply NOW and WAIT until healthy (Argo-sync feel).
+    - uses: flux-reconcile-wait
+      as: sync
+      config:
+        name: infra-demo
+        namespace: flux-system
+        timeout: 3m
+        kubeconfig: infra/kubeconfig
+        kubeToken: ${{ secret('tf-kube').token }}

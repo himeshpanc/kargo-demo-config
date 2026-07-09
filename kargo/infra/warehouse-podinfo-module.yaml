@@ -1,0 +1,14 @@
+apiVersion: kargo.akuity.io/v1alpha1
+kind: Warehouse
+metadata:
+  name: podinfo-module
+  namespace: kargo-flux-demo
+spec:
+  shard: kargo-flux-demo
+  interval: 1m
+  freightCreationPolicy: Automatic
+  subscriptions:
+    - git:
+        repoURL: https://github.com/himeshpanc/tf-podinfo-module.git
+        commitSelectionStrategy: SemVer      # watch semver TAGS of the module
+        semverConstraint: ">=6.0.0"

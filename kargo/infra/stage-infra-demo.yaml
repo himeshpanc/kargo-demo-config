@@ -1,0 +1,27 @@
+# PATTERN A stage — single environment (demonstrates the mechanism; the multi-env
+# promotion story is already shown by the canary/prod tracks).
+apiVersion: kargo.akuity.io/v1alpha1
+kind: Stage
+metadata:
+  name: infra-demo
+  namespace: kargo-flux-demo
+spec:
+  shard: kargo-flux-demo
+  requestedFreight:
+    - origin:
+        kind: Warehouse
+        name: podinfo-module
+      sources:
+        direct: true
+  promotionTemplate:
+    spec:
+      steps:
+        - task:
+            name: tf-promo-pattern-a
+          as: promo
+  verification:
+    analysisTemplates:
+      - name: podinfo-infra-demo-health   # gates eligibility for infra-prod
+    args:
+      - name: expected-version
+        value: ${{ commitFrom("https://github.com/himeshpanc/tf-podinfo-module.git").Tag }}

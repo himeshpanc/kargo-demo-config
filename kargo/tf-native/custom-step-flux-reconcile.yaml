@@ -1,0 +1,19 @@
+# Cluster-scoped custom step: triggers a Flux Kustomization to reconcile NOW and
+# WAITS until it's Ready (with wait:true, Ready = workloads healthy) — the
+# Argo-CD-sync equivalent for Flux. Uses the flux CLI + an exec-plugin kubeconfig
+# (token from $KUBE_TOKEN, same pattern as the tf steps).
+apiVersion: ee.kargo.akuity.io/v1alpha1
+kind: CustomPromotionStep
+metadata:
+  name: flux-reconcile-wait
+spec:
+  image: ghcr.io/fluxcd/flux-cli:v2.9.0
+  command:
+    - sh
+    - -c
+    - |
+      export KUBECONFIG="./repo/${{ config.kubeconfig }}"
+      flux reconcile kustomization "${{ config.name }}" -n "${{ config.namespace }}" --with-source --timeout="${{ config.timeout }}"
+  env:
+    - name: KUBE_TOKEN
+      value: ${{ config.kubeToken }}

@@ -1,0 +1,32 @@
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata: { name: fleet-tenant-a, namespace: flux-system }
+spec:
+  interval: 5m
+  path: ./fleet/tenants/tenant-a/app
+  prune: true
+  wait: true
+  timeout: 2m
+  sourceRef: { kind: GitRepository, name: gitops-tenants, namespace: flux-system }
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata: { name: fleet-tenant-b, namespace: flux-system }
+spec:
+  interval: 5m
+  path: ./fleet/tenants/tenant-b/app
+  prune: true
+  wait: true
+  timeout: 2m
+  sourceRef: { kind: GitRepository, name: gitops-tenants, namespace: flux-system }
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata: { name: fleet-tenant-c, namespace: flux-system }
+spec:
+  interval: 5m
+  path: ./fleet/tenants/tenant-c/app
+  prune: true
+  wait: true
+  timeout: 2m
+  sourceRef: { kind: GitRepository, name: gitops-tenants, namespace: flux-system }

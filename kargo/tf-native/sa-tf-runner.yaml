@@ -1,0 +1,34 @@
+# Dedicated identity whose token tofu uses (promotion step containers get no
+# mounted SA token by design). Bound to the kargo-tf-promotion ClusterRole.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: kargo-tf-runner
+  namespace: akuity
+---
+# Long-lived (non-expiring) token for the SA — stored so we can hand it to tofu.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: kargo-tf-runner-token
+  namespace: akuity
+  annotations:
+    kubernetes.io/service-account.name: kargo-tf-runner
+type: kubernetes.io/service-account-token
+---
+# Add kargo-tf-runner as a subject on the existing role (keep orchestrator too).
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: kargo-tf-promotion
+subjects:
+  - kind: ServiceAccount
+    name: kargo-promotion-orchestrator
+    namespace: akuity
+  - kind: ServiceAccount
+    name: kargo-tf-runner
+    namespace: akuity
+roleRef:
+  kind: ClusterRole
+  name: kargo-tf-promotion
+  apiGroup: rbac.authorization.k8s.io

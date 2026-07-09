@@ -1,0 +1,18 @@
+# Auto-promote the canary stages (hands-off). Prod stages are intentionally
+# omitted → they stay manual + PR-gated (the human decision), per Kargo's
+# recommended pattern (auto up to pre-prod, explicit for prod).
+apiVersion: kargo.akuity.io/v1alpha1
+kind: ProjectConfig
+metadata:
+  name: kargo-flux-demo
+  namespace: kargo-flux-demo
+spec:
+  promotionPolicies:
+    - stage: canary
+      autoPromotionEnabled: true
+    # Pattern A single-env track — hands-off (no prod gate here).
+    - stage: infra-demo
+      autoPromotionEnabled: true
+    # Fleet canary — auto; prod tenants (tenant-b/c) stay manual + PR-gated.
+    - stage: tenant-a
+      autoPromotionEnabled: true

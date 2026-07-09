@@ -1,0 +1,29 @@
+# FLEET canary — tenant-a. Auto-promotes new platform-module versions, verifies.
+apiVersion: kargo.akuity.io/v1alpha1
+kind: Stage
+metadata:
+  name: tenant-a
+  namespace: kargo-flux-demo
+spec:
+  shard: kargo-flux-demo
+  requestedFreight:
+    - origin:
+        kind: Warehouse
+        name: tenant-platform
+      sources:
+        direct: true
+  promotionTemplate:
+    spec:
+      steps:
+        - task:
+            name: fleet-promo-canary
+          as: promo
+          vars:
+            - name: tenant
+              value: tenant-a
+  verification:
+    analysisTemplates:
+      - name: podinfo-tenant-a-health   # gates fan-out to the prod fleet
+    args:
+      - name: expected-version
+        value: ${{ commitFrom("https://github.com/himeshpanc/tenant-platform-module.git").Tag }}

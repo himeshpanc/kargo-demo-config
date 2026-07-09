@@ -1,0 +1,31 @@
+# FLEET prod tenant — tenant-b. Sourced from tenant-a (verified + soaked), PR-gated.
+apiVersion: kargo.akuity.io/v1alpha1
+kind: Stage
+metadata:
+  name: tenant-b
+  namespace: kargo-flux-demo
+spec:
+  shard: kargo-flux-demo
+  requestedFreight:
+    - origin:
+        kind: Warehouse
+        name: tenant-platform
+      sources:
+        stages:
+          - tenant-a
+        requiredSoakTime: 2m
+  promotionTemplate:
+    spec:
+      steps:
+        - task:
+            name: fleet-promo-prod
+          as: promo
+          vars:
+            - name: tenant
+              value: tenant-b
+  verification:
+    analysisTemplates:
+      - name: podinfo-tenant-b-health   # verify the prod tenant through its real ingress
+    args:
+      - name: expected-version
+        value: ${{ commitFrom("https://github.com/himeshpanc/tenant-platform-module.git").Tag }}

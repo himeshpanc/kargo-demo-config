@@ -1,0 +1,23 @@
+# PATTERN A prod — PR-gated. Sources Freight from infra-demo (must be verified
+# there + soaked). NOT in auto-promotion → manual promote, then PR merge.
+apiVersion: kargo.akuity.io/v1alpha1
+kind: Stage
+metadata:
+  name: infra-prod
+  namespace: kargo-flux-demo
+spec:
+  shard: kargo-flux-demo
+  requestedFreight:
+    - origin:
+        kind: Warehouse
+        name: podinfo-module
+      sources:
+        stages:
+          - infra-demo
+        requiredSoakTime: 2m
+  promotionTemplate:
+    spec:
+      steps:
+        - task:
+            name: tf-promo-pattern-a-prod
+          as: promo

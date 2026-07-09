@@ -1,0 +1,101 @@
+# PATTERN A PROD — Kargo PLANS (accurately, against the tofu-controller's
+# own state), gates via PR, then DELEGATES the apply to the tofu-controller.
+# State lives in the controller's backend (a K8s Secret), NOT git.
+apiVersion: kargo.akuity.io/v1alpha1
+kind: PromotionTask
+metadata:
+  name: tf-promo-pattern-a-prod
+  namespace: kargo-flux-demo
+spec:
+  vars:
+    - name: moduleRepo
+      value: https://github.com/himeshpanc/tf-podinfo-module.git
+    - name: gitopsRepo
+      value: https://github.com/himeshpanc/gitops-tenants.git
+  steps:
+    - uses: git-clone
+      config:
+        repoURL: ${{ vars.gitopsRepo }}
+        checkout:
+          - branch: main
+            path: ./repo
+    # 1. ACCURATE plan: point tf-plan at the tofu-controller's OWN state (k8s backend)
+    #    so the PR plan matches what the controller will apply (incl. destroy/replace).
+    - uses: tf-write-backend
+      config:
+        dir: ./repo/infra/prod/tofu
+        secretSuffix: infra-prod-tf
+        namespace: flux-system
+        kubeconfig: ../kubeconfig
+    - uses: tf-plan
+      as: plan
+      config:
+        dir: ./repo/infra/prod/tofu
+        out: tfplan
+        vars:
+          - name: module_version
+            value: ${{ commitFrom(vars.moduleRepo).Tag }}
+        env:
+          - name: VAULT_ADDR
+            value: ${{ secret('openbao-creds').addr }}
+          - name: VAULT_TOKEN
+            value: ${{ secret('openbao-creds').token }}
+          - name: KUBE_TOKEN
+            value: ${{ secret('tf-kube').token }}
+    # 3. repoint the ExternalSecret to the new versioned path (computed from the tag)
+    - uses: yaml-update
+      config:
+        path: ./repo/infra/prod/app/externalsecret.yaml
+        updates:
+          - key: spec.data.0.remoteRef.key
+            value: infra-prod-${{ commitFrom(vars.moduleRepo).Tag }}
+    - uses: git-commit
+      config:
+        path: ./repo
+        message: 'infra-prod: module ${{ commitFrom(vars.moduleRepo).Tag }} (tofu-controller apply)'
+    - uses: git-push
+      as: push
+      config:
+        path: ./repo
+        generateTargetBranch: true
+    - uses: git-open-pr
+      as: open-pr
+      config:
+        repoURL: ${{ vars.gitopsRepo }}
+        provider: github
+        sourceBranch: ${{ task.outputs.push.branch }}
+        targetBranch: main
+        title: 'infra-prod: promote to module ${{ commitFrom(vars.moduleRepo).Tag }} (tofu-controller applies)'
+        description: |
+          Pattern A **prod** via the **tofu-controller**. Kargo produced the plan below
+          (against the controller's real state); merging lets the tofu-controller apply it.
+          Review the blast radius (incl. any destroy/replace).
+
+          ```
+          ${{ task.outputs.plan.plan }}
+          ```
+    - uses: git-wait-for-pr
+      config:
+        repoURL: ${{ vars.gitopsRepo }}
+        provider: github
+        prNumber: ${{ task.outputs['open-pr'].pr.id }}
+    # 4. DELEGATE the apply to the tofu-controller (refresh source → reconcile CR → wait)
+    - uses: tf-controller-reconcile
+      as: tfapply
+      config:
+        name: infra-prod-tf
+        namespace: flux-system
+        source: gitops-tenants
+        outputsSecret: infra-prod-tf-outputs
+        version: ${{ commitFrom(vars.moduleRepo).Tag }}
+        kubeconfig: ./repo/infra/prod/kubeconfig
+        kubeToken: ${{ secret('tf-kube').token }}
+    # 5. deliver the app: ESO reads OpenBao → podinfo (Flux applies the manifests)
+    - uses: flux-reconcile-wait
+      as: sync
+      config:
+        name: infra-prod
+        namespace: flux-system
+        timeout: 3m
+        kubeconfig: infra/prod/kubeconfig
+        kubeToken: ${{ secret('tf-kube').token }}

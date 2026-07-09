@@ -1,0 +1,10 @@
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: GitRepository
+metadata:
+  name: gitops-tenants
+  namespace: flux-system
+spec:
+  interval: 20s
+  url: https://github.com/himeshpanc/gitops-tenants
+  ref:
+    branch: main

@@ -1,0 +1,102 @@
+# FLEET prod (tenant-b/c): Pattern A, PR-gated (env gate). Parameterized by `tenant`.
+apiVersion: kargo.akuity.io/v1alpha1
+kind: PromotionTask
+metadata:
+  name: fleet-promo-prod
+  namespace: kargo-flux-demo
+spec:
+  vars:
+    - name: tenant
+    - name: moduleRepo
+      value: https://github.com/himeshpanc/tenant-platform-module.git
+    - name: gitopsRepo
+      value: https://github.com/himeshpanc/gitops-tenants.git
+  steps:
+    - uses: git-clone
+      config:
+        repoURL: ${{ vars.gitopsRepo }}
+        checkout:
+          - branch: main
+            path: ./repo
+    - uses: tf-plan
+      as: plan
+      config:
+        dir: ./repo/fleet/tenants/${{ vars.tenant }}/tofu
+        out: tfplan
+        vars:
+          - name: module_version
+            value: ${{ commitFrom(vars.moduleRepo).Tag }}
+        env:
+          - name: VAULT_ADDR
+            value: ${{ secret('openbao-creds').addr }}
+          - name: VAULT_TOKEN
+            value: ${{ secret('openbao-creds').token }}
+    - uses: tf-apply
+      config:
+        dir: ./repo/fleet/tenants/${{ vars.tenant }}/tofu
+        plan: tfplan
+        env:
+          - name: VAULT_ADDR
+            value: ${{ secret('openbao-creds').addr }}
+          - name: VAULT_TOKEN
+            value: ${{ secret('openbao-creds').token }}
+    - uses: tf-output
+      as: tfout
+      config:
+        dir: ./repo/fleet/tenants/${{ vars.tenant }}/tofu
+        env:
+          - name: VAULT_ADDR
+            value: ${{ secret('openbao-creds').addr }}
+          - name: VAULT_TOKEN
+            value: ${{ secret('openbao-creds').token }}
+    - uses: yaml-update
+      config:
+        path: ./repo/fleet/tenants/${{ vars.tenant }}/app/externalsecret.yaml
+        updates:
+          - key: spec.data.0.remoteRef.key
+            value: ${{ task.outputs.tfout.secret_path.value }}
+    - uses: yaml-update
+      config:
+        path: ./repo/fleet/tenants/${{ vars.tenant }}/app/kustomization.yaml
+        updates:
+          # Replica count = platform module MINOR version. int() keeps it a number
+          # so yaml-update writes it UNQUOTED (kustomize count is int64).
+          - key: replicas.0.count
+            value: "${{ int(split(commitFrom(vars.moduleRepo).Tag, '.')[1]) }}"
+    - uses: git-commit
+      config:
+        path: ./repo
+        message: 'fleet: ${{ vars.tenant }} → platform module ${{ commitFrom(vars.moduleRepo).Tag }} (prod)'
+    - uses: git-push
+      as: push
+      config:
+        path: ./repo
+        generateTargetBranch: true
+    - uses: git-open-pr
+      as: open-pr
+      config:
+        repoURL: ${{ vars.gitopsRepo }}
+        provider: github
+        sourceBranch: ${{ task.outputs.push.branch }}
+        targetBranch: main
+        title: 'fleet ${{ vars.tenant }}: promote to platform module ${{ commitFrom(vars.moduleRepo).Tag }}'
+        description: |
+          Fleet promotion to **${{ vars.tenant }}** (prod tenant). Review the tofu plan
+          (blast radius) below; merging repoints the tenant to the new platform version.
+
+          ```
+          ${{ task.outputs.plan.plan }}
+          ```
+    - uses: git-wait-for-pr
+      config:
+        repoURL: ${{ vars.gitopsRepo }}
+        provider: github
+        prNumber: ${{ task.outputs['open-pr'].pr.id }}
+    - uses: flux-reconcile-wait
+      as: sync
+      config:
+        name: fleet-${{ vars.tenant }}
+        namespace: flux-system
+        timeout: 3m
+        kubeconfig: fleet/tenants/${{ vars.tenant }}/kubeconfig
+        kubeToken: ${{ secret('tf-kube').token }}

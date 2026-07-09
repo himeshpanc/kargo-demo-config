@@ -1,0 +1,26 @@
+# Lets the promotion identity (kargo-tf-runner) trigger + watch Flux resources,
+# so the flux-reconcile-wait step can reconcile and wait for health.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: kargo-flux-reconcile
+rules:
+  - apiGroups: ["kustomize.toolkit.fluxcd.io"]
+    resources: ["kustomizations"]
+    verbs: ["get", "list", "watch", "patch"]
+  - apiGroups: ["source.toolkit.fluxcd.io"]
+    resources: ["gitrepositories", "ocirepositories", "helmrepositories", "helmcharts", "buckets"]
+    verbs: ["get", "list", "watch", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: kargo-flux-reconcile
+subjects:
+  - kind: ServiceAccount
+    name: kargo-tf-runner
+    namespace: akuity
+roleRef:
+  kind: ClusterRole
+  name: kargo-flux-reconcile
+  apiGroup: rbac.authorization.k8s.io

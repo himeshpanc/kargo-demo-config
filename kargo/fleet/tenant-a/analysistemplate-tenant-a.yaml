@@ -1,0 +1,27 @@
+# Verifies tenant-a through its REAL ingress path: DNS (tenant-a.demo.local, resolved by the
+# coredns-custom demo.local zone) -> ingress-nginx (TLS, cert-manager cert via SNI)
+# -> podinfo. Proves routing + TLS + app, AND that the EXACT promoted version landed.
+# 'expected-version' arg is injected by the Stage from the freight's git tag, so this
+# stays correct for every future promotion (never hardcode a version here).
+# insecure: true because the demo CA is self-signed (not in the analysis client trust store).
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
+metadata:
+  name: podinfo-tenant-a-health
+  namespace: kargo-flux-demo
+spec:
+  args:
+    - name: expected-version
+  metrics:
+    - name: greeting-via-ingress
+      initialDelay: 20s
+      count: 6
+      interval: 10s
+      # greeting must be present AND contain the exact version being promoted (e.g. "v1.5.0")
+      successCondition: 'result != "" && result contains "v{{args.expected-version}}"'
+      failureLimit: 4
+      provider:
+        web:
+          url: https://tenant-a.demo.local/
+          insecure: true
+          jsonPath: "{$.message}"

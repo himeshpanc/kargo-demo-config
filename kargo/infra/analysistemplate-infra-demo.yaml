@@ -1,0 +1,23 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
+metadata:
+  name: podinfo-infra-demo-health
+  namespace: kargo-flux-demo
+spec:
+  # expected-version is injected by the Stage from the freight tag → the check asserts
+  # the EXACT promoted module version (not a static string). Stays correct for every tag.
+  args:
+    - name: expected-version
+  metrics:
+    - name: podinfo-greeting
+      initialDelay: 20s
+      count: 6
+      interval: 10s
+      # greeting is present AND is the tofu/OpenBao value for the exact module version
+      # (e.g. "...(module 6.29.0)").
+      successCondition: 'result != "" && result contains "module {{args.expected-version}}"'
+      failureLimit: 4
+      provider:
+        web:
+          url: http://podinfo.infra-demo.svc.cluster.local:9898/
+          jsonPath: "{$.message}"

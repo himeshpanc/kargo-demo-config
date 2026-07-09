@@ -1,0 +1,26 @@
+apiVersion: infra.contrib.fluxcd.io/v1alpha2
+kind: Terraform
+metadata:
+  name: infra-prod-tf
+  namespace: flux-system
+spec:
+  interval: 2m
+  path: ./infra/prod/tofu
+  approvePlan: auto
+  writeOutputsToSecret:
+    name: infra-prod-tf-outputs
+  serviceAccountName: tf-runner
+  sourceRef:
+    kind: GitRepository
+    name: gitops-tenants
+    namespace: flux-system
+  vars:
+    - name: module_version
+      value: "6.26.0"
+  runnerPodTemplate:
+    spec:
+      env:
+        - name: VAULT_ADDR
+          valueFrom: { secretKeyRef: { name: openbao-creds, key: VAULT_ADDR } }
+        - name: VAULT_TOKEN
+          valueFrom: { secretKeyRef: { name: openbao-creds, key: VAULT_TOKEN } }

@@ -1,0 +1,12 @@
+# Secret the tofu-controller reads for OpenBao access (VAULT_ADDR / VAULT_TOKEN).
+# NOTE: this demo runs OpenBao in DEV MODE, whose root token is literally "root" —
+# NOT a real credential. Set VAULT_TOKEN below before applying (demo value: root).
+# For anything real, use a real token or a secretKeyRef instead of a literal.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: openbao-creds
+  namespace: flux-system
+stringData:
+  VAULT_ADDR: http://openbao-openbao.openbao.svc:8200
+  VAULT_TOKEN: ""   # set before applying — dev-mode OpenBao demo value is: root

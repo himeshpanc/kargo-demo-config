@@ -1,0 +1,17 @@
+# Flux applies the Pattern A app (infra-demo podinfo + greeting ConfigMap).
+# wait: true → Ready means workloads are actually up (our "healthy" definition).
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: infra-demo
+  namespace: flux-system
+spec:
+  interval: 5m
+  path: ./infra/app
+  prune: true
+  wait: true
+  timeout: 2m
+  sourceRef:
+    kind: GitRepository
+    name: gitops-tenants
+    namespace: flux-system

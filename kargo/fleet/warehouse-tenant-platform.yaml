@@ -1,0 +1,14 @@
+apiVersion: kargo.akuity.io/v1alpha1
+kind: Warehouse
+metadata:
+  name: tenant-platform
+  namespace: kargo-flux-demo
+spec:
+  shard: kargo-flux-demo
+  interval: 1m
+  freightCreationPolicy: Automatic
+  subscriptions:
+    - git:
+        repoURL: https://github.com/himeshpanc/tenant-platform-module.git
+        commitSelectionStrategy: SemVer
+        semverConstraint: ">=1.0.0"

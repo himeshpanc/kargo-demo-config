@@ -1,0 +1,31 @@
+# Delegate apply to the tofu-controller: set the version on the CR, refresh source,
+# reconcile, and wait until the controller's OUTPUT (secret_path) == infra-prod-<VER>.
+apiVersion: ee.kargo.akuity.io/v1alpha1
+kind: CustomPromotionStep
+metadata:
+  name: tf-controller-reconcile
+spec:
+  image: alpine/k8s:1.30.0
+  command:
+    - sh
+    - -c
+    - |
+      export KUBECONFIG="${{ config.kubeconfig }}"
+      NS="${{ config.namespace }}"; NAME="${{ config.name }}"; SRC="${{ config.source }}"; VER="${{ config.version }}"
+      WANT="infra-prod-$VER"
+      kubectl -n "$NS" patch terraform "$NAME" --type=merge -p "{\"spec\":{\"vars\":[{\"name\":\"module_version\",\"value\":\"$VER\"}]}}"
+      kubectl -n "$NS" annotate gitrepository "$SRC" reconcile.fluxcd.io/requestedAt="$(date +%s)" --overwrite
+      sleep 8
+      kubectl -n "$NS" annotate terraform "$NAME" reconcile.fluxcd.io/requestedAt="$(date +%s)" --overwrite
+      for i in $(seq 1 40); do
+        OUT=$(kubectl -n "$NS" get secret "${{ config.outputsSecret }}" -o jsonpath='{.data.secret_path}' 2>/dev/null | base64 -d 2>/dev/null)
+        RSN=$(kubectl -n "$NS" get terraform "$NAME" -o jsonpath='{.status.conditions[?(@.type=="Ready")].reason}')
+        echo "  [$i] applied secret_path=$OUT (want $WANT) reason=$RSN"
+        [ "$OUT" = "$WANT" ] && echo "controller applied module $VER" && exit 0
+        echo "$RSN" | grep -qiE "Error|Failed" && { echo "apply failed"; exit 1; }
+        sleep 6
+      done
+      echo "timeout"; exit 1
+  env:
+    - name: KUBE_TOKEN
+      value: ${{ config.kubeToken }}
