@@ -48,5 +48,3 @@ tf-controller-infra/       infra-prod ONLY — the Flux tofu-controller add-on s
    manifest in `gitops-tenants` → hand off to Flux via `flux-reconcile-wait`).
 4. The Stage's **AnalysisTemplate** verifies the live app now serves the exact promoted version.
 5. Prod stages repeat behind a **PR gate**.
-
-**Full step-by-step:** `fleet-demo.md` / `infra-demo.md` in this repo.

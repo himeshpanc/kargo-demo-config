@@ -33,5 +33,3 @@ Seed these once (Flux Operator + FluxInstance + GitRepository + the root Kustomi
 there everything is Git-managed. When Kargo commits a new version into `gitops-tenants`, the
 matching Kustomization here is what reconciles it — Kargo's `flux-reconcile-wait` step just kicks
 that reconcile and waits for it to finish.
-
-**Full step-by-step:** `fleet-demo.md` / `infra-demo.md` in this repo.
